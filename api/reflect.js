@@ -11,10 +11,17 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: "GEMINI_API_KEY is not configured in Vercel." });
     }
 
-    const prompt = `You are an empathetic wellness coach for MindSpace. Review these recent mood and journal entries and give a warm, concise response with:
-1. Mood Pattern Summary
-2. Key Emotional Theme
-3. Two Gentle Actionable Tips
+    const prompt = `You are an empathetic wellness coach inside MindSpace. Review these recent mood and journal entries and return ONLY valid JSON (no markdown, no backticks, no asterisks) in this exact structure:
+{
+  "headline": "A warm 5-8 word title summarizing their week",
+  "patternSummary": "2-3 gentle sentences summarizing their mood trend and tag patterns.",
+  "emotionalTheme": "2-3 empathetic sentences identifying the core emotional thread.",
+  "tips": [
+    "First small, practical self-care suggestion tailored to their week.",
+    "Second small, practical self-care suggestion tailored to their week."
+  ],
+  "closing": "One short, encouraging closing sentence."
+}
 
 Entries:
 ${JSON.stringify(entries)}`;
@@ -26,16 +33,24 @@ ${JSON.stringify(entries)}`;
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+          },
         }),
       }
     );
 
     const data = await response.json();
-    const insight =
-      data.candidates?.[0]?.content?.parts?.[0]?.text ||
-      "Could not generate reflection right now.";
+    if (!response.ok) {
+      return res.status(response.status).json({
+        error: data.error?.message || "Gemini API request failed",
+      });
+    }
 
-    return res.status(200).json({ insight });
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+    const parsed = JSON.parse(rawText);
+
+    return res.status(200).json({ insight: parsed });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   }
