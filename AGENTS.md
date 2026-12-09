@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## MindSpace architecture
+- Keep journal state in JournalProvider across the four file-based pages; this keeps all views consistent.
+- The disconnected preview uses session memory with explicitly labeled sample entries; never present it as secure permanent storage.
+- Keep mood calculations and filtering in src/lib/journal.ts with focused tests; every view must use the same rules.
+- Use semantic palette tokens from styles.css for the calming dashboard and its mood states.
