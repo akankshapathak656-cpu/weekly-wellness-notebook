@@ -1,3 +1,4 @@
+
 import { Link, useLocation } from '@tanstack/react-router';
 import {
   Flower2,
@@ -12,8 +13,9 @@ import {
   Cloud,
   LogOut,
   X,
+  ExternalLink,
 } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { moods, stats, weekEntries } from '@/lib/journal';
 import { useJournal } from './journal-provider';
 
@@ -24,42 +26,50 @@ const navigation = [
   { to: '/settings' as const, label: 'Privacy & settings', icon: ShieldCheck },
 ];
 
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96Z"
+      />
+    </svg>
+  );
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const location = useLocation();
-  const { user, syncing, signIn, signUp, signOut } = useJournal();
+  const { user, spreadsheetUrl, syncing, signInWithGoogle, signOut } = useJournal();
   const [authOpen, setAuthOpen] = useState(false);
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [authSuccess, setAuthSuccess] = useState<string | null>(null);
 
-  const handleAuthSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleGoogleSignIn = async () => {
     setAuthError(null);
-    setAuthSuccess(null);
-    setSubmitting(true);
-
-    const action = mode === 'signin' ? signIn : signUp;
-    const { error } = await action(email.trim(), password);
-    setSubmitting(false);
-
+    setRedirecting(true);
+    const { error } = await signInWithGoogle();
+    setRedirecting(false);
     if (error) {
       setAuthError(error);
       return;
     }
-
-    setAuthSuccess(mode === 'signin' ? 'Signed in! Syncing your journal...' : 'Account created & signed in!');
-    setEmail('');
-    setPassword('');
-    setTimeout(() => {
-      setAuthOpen(false);
-      setAuthSuccess(null);
-    }, 800);
+    setAuthOpen(false);
   };
 
-  const userInitial = user?.email ? user.email.charAt(0).toUpperCase() : 'M';
+  const displayName = user?.name || user?.email?.split('@')[0] || 'Personal space';
+  const userInitial = (displayName.charAt(0) || 'M').toUpperCase();
 
   return (
     <div className="app-shell">
@@ -114,17 +124,16 @@ export function Shell({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => {
                 setAuthError(null);
-                setAuthSuccess(null);
                 setAuthOpen(true);
               }}
               className="top-private"
               style={{ cursor: 'pointer', border: '1px solid var(--border)', background: 'var(--card)' }}
-              title={user ? `Signed in as ${user.email}` : 'Sign in to sync your entries across devices'}
+              title={user ? `Synced to Google Sheets (${user.email})` : 'Sign in with Google to save logs in Google Sheets'}
             >
               {user ? (
                 <>
                   <Cloud size={15} />
-                  <span>{syncing ? 'Syncing…' : user.email?.split('@')[0]}</span>
+                  <span>{syncing ? 'Syncing Sheet…' : displayName}</span>
                   <span className="avatar">{userInitial}</span>
                 </>
               ) : (
@@ -152,7 +161,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Account & Cloud Sync"
+          aria-label="Google Sheets Account Sync"
           onClick={() => setAuthOpen(false)}
           style={{
             position: 'fixed',
@@ -190,12 +199,32 @@ export function Shell({ children }: { children: ReactNode }) {
 
             {user ? (
               <div>
-                <div className="eyebrow">CLOUD SYNC ACTIVE</div>
-                <h2 style={{ marginTop: '4px', fontSize: '1.25rem' }}>Your private sanctuary</h2>
+                <div className="eyebrow">GOOGLE SHEETS SYNC ACTIVE</div>
+                <h2 style={{ marginTop: '4px', fontSize: '1.25rem' }}>Your private journal sheet</h2>
                 <p className="caption" style={{ marginTop: '6px' }}>
-                  Signed in as <strong>{user.email}</strong>. Your check-ins, tags, and privacy preferences are
-                  encrypted and isolated to your account.
+                  Signed in as <strong>{user.email}</strong>. Every mood check-in, note, tag, and preference is saved
+                  automatically in your private <strong>MindSpace Journal</strong> Google Sheet.
                 </p>
+
+                {spreadsheetUrl && (
+                  <a
+                    href={spreadsheetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      marginTop: '14px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '0.875rem',
+                      fontWeight: 500,
+                      color: 'var(--primary)',
+                    }}
+                  >
+                    Open MindSpace Journal in Google Sheets <ExternalLink size={14} />
+                  </a>
+                )}
+
                 <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
                   <button
                     type="button"
@@ -235,127 +264,42 @@ export function Shell({ children }: { children: ReactNode }) {
               </div>
             ) : (
               <div>
-                <div className="eyebrow">ACCOUNT & CLOUD BACKUP</div>
-                <h2 style={{ marginTop: '4px', fontSize: '1.25rem' }}>
-                  {mode === 'signin' ? 'Welcome back' : 'Create your private space'}
-                </h2>
-                <p className="caption" style={{ marginTop: '4px' }}>
-                  {mode === 'signin'
-                    ? 'Sign in to access your private synced journal from any device.'
-                    : 'Create an account to securely back up and isolate your reflections.'}
+                <div className="eyebrow">GOOGLE SIGN-IN & SHEETS BACKUP</div>
+                <h2 style={{ marginTop: '4px', fontSize: '1.25rem' }}>Continue with Google</h2>
+                <p className="caption" style={{ marginTop: '6px' }}>
+                  Sign in with Google to automatically create and sync your private <strong>MindSpace Journal</strong>{' '}
+                  spreadsheet in Google Drive.
                 </p>
 
-                <div
+                {authError && (
+                  <p style={{ color: '#dc2626', fontSize: '0.825rem', marginTop: '12px', marginBottom: 0 }}>
+                    {authError}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={redirecting}
                   style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
-                    gap: '6px',
-                    marginTop: '16px',
-                    padding: '4px',
+                    marginTop: '18px',
+                    width: '100%',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '10px',
+                    padding: '11px 16px',
                     borderRadius: '10px',
-                    background: 'var(--muted)',
+                    border: '1px solid var(--border)',
+                    background: 'var(--background)',
+                    color: 'var(--foreground)',
+                    fontWeight: 600,
+                    cursor: redirecting ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('signin');
-                      setAuthError(null);
-                    }}
-                    style={{
-                      padding: '7px',
-                      borderRadius: '8px',
-                      border: 'none',
-                      cursor: 'pointer',
-                      fontWeight: 500,
-                      background: mode === 'signin' ? 'var(--card)' : 'transparent',
-                    }}
-                  >
-                    Sign in
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('signup');
-                      setAuthError(null);
-                    }}
-                    style={{
-                      padding: '7px',
-                      borderRadius: '8px',
-                      border: 'none',
-                      cursor: 'pointer',
-                      fontWeight: 500,
-                      background: mode === 'signup' ? 'var(--card)' : 'transparent',
-                    }}
-                  >
-                    Create account
-                  </button>
-                </div>
-
-                <form onSubmit={handleAuthSubmit} style={{ marginTop: '16px', display: 'grid', gap: '12px' }}>
-                  <label style={{ display: 'grid', gap: '4px', fontSize: '0.875rem' }}>
-                    <span>Email</span>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: '10px',
-                        border: '1px solid var(--border)',
-                        background: 'var(--background)',
-                      }}
-                    />
-                  </label>
-
-                  <label style={{ display: 'grid', gap: '4px', fontSize: '0.875rem' }}>
-                    <span>Password</span>
-                    <input
-                      type="password"
-                      required
-                      minLength={6}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 6 characters"
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: '10px',
-                        border: '1px solid var(--border)',
-                        background: 'var(--background)',
-                      }}
-                    />
-                  </label>
-
-                  {authError && (
-                    <p style={{ color: '#dc2626', fontSize: '0.825rem', margin: 0 }}>{authError}</p>
-                  )}
-                  {authSuccess && (
-                    <p style={{ color: '#15803d', fontSize: '0.825rem', margin: 0 }}>{authSuccess}</p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    style={{
-                      marginTop: '4px',
-                      padding: '10px 16px',
-                      borderRadius: '10px',
-                      border: 'none',
-                      background: 'var(--primary)',
-                      color: 'var(--primary-foreground)',
-                      fontWeight: 600,
-                      cursor: submitting ? 'not-allowed' : 'pointer',
-                    }}
-                  >
-                    {submitting
-                      ? 'Please wait…'
-                      : mode === 'signin'
-                      ? 'Sign in to MindSpace'
-                      : 'Create private account'}
-                  </button>
-                </form>
+                  <GoogleIcon />
+                  <span>{redirecting ? 'Connecting to Google…' : 'Continue with Google'}</span>
+                </button>
               </div>
             )}
           </div>
