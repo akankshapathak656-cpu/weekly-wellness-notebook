@@ -5,17 +5,32 @@ import { Heading, PageMeta, WeekChart } from '@/components/mindspace';
 import { useJournal } from '@/components/journal-provider';
 import { moods, stats, weekEntries } from '@/lib/journal';
 
+interface StructuredInsight {
+  headline: string;
+  patternSummary: string;
+  emotionalTheme: string;
+  tips: string[];
+  closing: string;
+}
+
 export const Route = createFileRoute('/trends')({
   component: Trends,
   head: () => PageMeta('Mood trends', 'Find gentle perspective in your weekly mood patterns.'),
 });
+
+function sanitizeText(text: string, anonymize: boolean): string {
+  if (!anonymize || !text) return text;
+  return text
+    .replace(/\b[\w.-]+@[\w.-]+\.\w+\b/g, '[email]')
+    .replace(/\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b/g, '[phone]');
+}
 
 function Trends() {
   const { entries, privacy } = useJournal();
   const week = weekEntries(entries);
   const s = stats(week);
 
-  const [aiText, setAiText] = useState<string>('');
+  const [insight, setInsight] = useState<StructuredInsight | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>('');
 
@@ -31,7 +46,9 @@ function Trends() {
         date: e.date,
         mood: e.mood,
         tags: e.tags,
-        note: privacy.aiIncludeNotes ? e.note : '[Note hidden by privacy setting]',
+        note: privacy.aiIncludeNotes
+          ? sanitizeText(e.note, privacy.anonymizeNotes)
+          : '[Note hidden by privacy setting]',
       }));
 
       const res = await fetch('/api/reflect', {
@@ -42,7 +59,7 @@ function Trends() {
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not generate reflection');
-      setAiText(data.insight);
+      setInsight(data.insight);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
     } finally {
@@ -117,16 +134,36 @@ function Trends() {
         <div style={{ flex: 1 }}>
           <span className="eyebrow">AI WEEKLY REFLECTION · POWERED BY GEMINI</span>
           <h2>
-            {!week.length
-              ? 'Every journey starts with a check-in.'
-              : s.average >= 3.5
-                ? 'There’s a little light in your week.'
-                : 'Make space for the softer days.'}
+            {insight?.headline
+              ? insight.headline
+              : !week.length
+                ? 'Every journey starts with a check-in.'
+                : s.average >= 3.5
+                  ? 'There’s a little light in your week.'
+                  : 'Make space for the softer days.'}
           </h2>
 
-          {aiText ? (
-            <div style={{ whiteSpace: 'pre-line', marginTop: '0.75rem', lineHeight: 1.6 }}>
-              {aiText}
+          {insight ? (
+            <div style={{ marginTop: '1rem', display: 'grid', gap: '1rem', lineHeight: 1.6 }}>
+              <div>
+                <strong>Mood Pattern Summary</strong>
+                <p style={{ marginTop: '0.25rem' }}>{insight.patternSummary}</p>
+              </div>
+              <div>
+                <strong>Key Emotional Theme</strong>
+                <p style={{ marginTop: '0.25rem' }}>{insight.emotionalTheme}</p>
+              </div>
+              <div>
+                <strong>Two Gentle Actionable Tips</strong>
+                <ul style={{ marginTop: '0.35rem', paddingLeft: '1.25rem', display: 'grid', gap: '0.4rem' }}>
+                  {insight.tips?.map((tip, idx) => (
+                    <li key={idx}>{tip}</li>
+                  ))}
+                </ul>
+              </div>
+              {insight.closing && (
+                <p style={{ fontStyle: 'italic', opacity: 0.9 }}>{insight.closing}</p>
+              )}
             </div>
           ) : (
             <p>
@@ -153,7 +190,7 @@ function Trends() {
                 </>
               ) : (
                 <>
-                  <Sparkles size={16} /> {aiText ? 'Refresh AI Reflection' : 'Generate AI Weekly Reflection'}
+                  <Sparkles size={16} /> {insight ? 'Refresh AI Reflection' : 'Generate AI Weekly Reflection'}
                 </>
               )}
             </button>
