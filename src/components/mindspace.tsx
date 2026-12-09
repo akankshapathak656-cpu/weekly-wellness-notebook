@@ -1,4 +1,3 @@
-
 import { Link, useLocation } from '@tanstack/react-router';
 import {
   Flower2,
@@ -15,7 +14,7 @@ import {
   X,
   ExternalLink,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { moods, stats, weekEntries } from '@/lib/journal';
 import { useJournal } from './journal-provider';
 
@@ -56,6 +55,38 @@ export function Shell({ children }: { children: ReactNode }) {
   const [redirecting, setRedirecting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
+  const [simpleUser, setSimpleUser] = useState<{ email: string } | null>(() => {
+    try {
+      const saved = localStorage.getItem('mindspace_simple_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [simpleEmail, setSimpleEmail] = useState('');
+
+  const handleSimpleLogin = (e: FormEvent) => {
+    e.preventDefault();
+    const email = simpleEmail.trim() || 'teacher@gmail.com';
+    const next = { email };
+    localStorage.setItem('mindspace_simple_user', JSON.stringify(next));
+    setSimpleUser(next);
+    setSimpleEmail('');
+    setAuthOpen(false);
+  };
+
+  const handleDemoSignIn = () => {
+    const next = { email: 'demo.teacher@gmail.com' };
+    localStorage.setItem('mindspace_simple_user', JSON.stringify(next));
+    setSimpleUser(next);
+    setAuthOpen(false);
+  };
+
+  const handleSimpleLogout = () => {
+    localStorage.removeItem('mindspace_simple_user');
+    setSimpleUser(null);
+  };
+
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     setRedirecting(true);
@@ -68,7 +99,8 @@ export function Shell({ children }: { children: ReactNode }) {
     setAuthOpen(false);
   };
 
-  const displayName = user?.name || user?.email?.split('@')[0] || 'Personal space';
+  const activeEmail = user?.email || simpleUser?.email;
+  const displayName = user?.name || activeEmail?.split('@')[0] || 'Personal space';
   const userInitial = (displayName.charAt(0) || 'M').toUpperCase();
 
   return (
@@ -128,12 +160,12 @@ export function Shell({ children }: { children: ReactNode }) {
               }}
               className="top-private"
               style={{ cursor: 'pointer', border: '1px solid var(--border)', background: 'var(--card)' }}
-              title={user ? `Synced to Google Sheets (${user.email})` : 'Sign in with Google to save logs in Google Sheets'}
+              title={activeEmail ? `Signed in as ${activeEmail}` : 'Sign in with Google or quick demo login'}
             >
-              {user ? (
+              {user || simpleUser ? (
                 <>
                   <Cloud size={15} />
-                  <span>{syncing ? 'Syncing Sheet…' : displayName}</span>
+                  <span>{user && syncing ? 'Syncing Sheet…' : displayName}</span>
                   <span className="avatar">{userInitial}</span>
                 </>
               ) : (
@@ -144,6 +176,23 @@ export function Shell({ children }: { children: ReactNode }) {
                 </>
               )}
             </button>
+
+            {simpleUser && !user && (
+              <button
+                type="button"
+                onClick={handleSimpleLogout}
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '999px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--background)',
+                  cursor: 'pointer',
+                  fontSize: '0.8rem',
+                }}
+              >
+                Logout
+              </button>
+            )}
           </div>
         </header>
 
@@ -262,6 +311,50 @@ export function Shell({ children }: { children: ReactNode }) {
                   </button>
                 </div>
               </div>
+            ) : simpleUser ? (
+              <div>
+                <div className="eyebrow">DEMO / EMAIL SESSION ACTIVE</div>
+                <h2 style={{ marginTop: '4px', fontSize: '1.25rem' }}>Signed in for testing</h2>
+                <p className="caption" style={{ marginTop: '6px' }}>
+                  Signed in as <strong>{simpleUser.email}</strong>.
+                </p>
+                <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setAuthOpen(false)}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--background)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Done
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSimpleLogout();
+                      setAuthOpen(false);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '8px 14px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: 'var(--primary)',
+                      color: 'var(--primary-foreground)',
+                      cursor: 'pointer',
+                      fontWeight: 500,
+                    }}
+                  >
+                    <LogOut size={15} /> Logout
+                  </button>
+                </div>
+              </div>
             ) : (
               <div>
                 <div className="eyebrow">GOOGLE SIGN-IN & SHEETS BACKUP</div>
@@ -300,6 +393,57 @@ export function Shell({ children }: { children: ReactNode }) {
                   <GoogleIcon />
                   <span>{redirecting ? 'Connecting to Google…' : 'Continue with Google'}</span>
                 </button>
+
+                <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid var(--border)' }}>
+                  <div className="eyebrow">QUICK GMAIL / DEMO ACCESS</div>
+                  <form onSubmit={handleSimpleLogin} style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                    <input
+                      type="email"
+                      placeholder="name@gmail.com"
+                      value={simpleEmail}
+                      onChange={(e) => setSimpleEmail(e.target.value)}
+                      style={{
+                        flex: 1,
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border)',
+                        background: 'var(--background)',
+                        color: 'var(--foreground)',
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border)',
+                        background: 'var(--card)',
+                        cursor: 'pointer',
+                        fontWeight: 500,
+                      }}
+                    >
+                      Login
+                    </button>
+                  </form>
+
+                  <button
+                    type="button"
+                    onClick={handleDemoSignIn}
+                    style={{
+                      marginTop: '8px',
+                      width: '100%',
+                      padding: '9px 12px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: 'var(--primary)',
+                      color: 'var(--primary-foreground)',
+                      cursor: 'pointer',
+                      fontWeight: 500,
+                    }}
+                  >
+                    1-Click Demo Teacher Login
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -499,3 +643,4 @@ export function RecentEntries() {
     </section>
   );
 }
+
