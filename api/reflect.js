@@ -27,9 +27,9 @@ Entries:
 ${JSON.stringify(entries)}`;
 
     const models = [
+      "gemini-3.5-flash-lite",
       "gemini-4-hydrogen",
-      "gemini-2.5-flash",
-      "gemini-2.5-flash-lite"
+      "gemini-2.5-flash"
     ];
 
     let lastError = "Could not reach Gemini right now.";
